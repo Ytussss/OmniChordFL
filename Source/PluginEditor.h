@@ -10,6 +10,8 @@ public:
     void mouseDown (const juce::MouseEvent& e) override { press (cellAt (e.getPosition())); }
     void mouseDrag (const juce::MouseEvent& e) override { press (cellAt (e.getPosition())); }
     void mouseUp (const juce::MouseEvent&) override { releaseCell(); }
+    void keyDown (int idx);
+    void keyUp (int idx);
 
 private:
     int cellAt (juce::Point<int>) const;
@@ -19,6 +21,7 @@ private:
 
     juce::MidiKeyboardState& state;
     int pressed = -1;
+    bool kb[36] {};
 };
 
 // Plaque tactile (strumplate) : glisser pour jouer l'arpège.
@@ -30,12 +33,12 @@ public:
     void mouseDown (const juce::MouseEvent& e) override { slide (e.x); }
     void mouseDrag (const juce::MouseEvent& e) override { slide (e.x); }
     void mouseUp (const juce::MouseEvent&) override { lastIdx = -1; }
+    void trigger (int k);
 
 private:
     void timerCallback() override;
     int keyAt (int x) const;
     void slide (int x);
-    void trigger (int k);
 
     juce::MidiKeyboardState& state;
     float flash[omni::kNumStrumKeys] {};
@@ -58,9 +61,17 @@ public:
     ~OmniChordEditor() override;
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
+    bool keyStateChanged (bool isKeyDown) override;
+    void focusLost (FocusChangeType) override;
 
 private:
     void timerCallback() override;
+    void releaseAllKeys();
+    void togglePar (const char* id);
+
+    bool kbChord[36] {};
+    bool kbNum[16] {};
 
     struct Knob
     {

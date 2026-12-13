@@ -30,6 +30,22 @@ void ChordGrid::press (int idx)
     repaint();
 }
 
+void ChordGrid::keyDown (int idx)
+{
+    if (idx < 0 || idx > 35 || kb[idx]) return;
+    kb[idx] = true;
+    state.noteOn (1, noteFor (idx), 0.8f);
+    repaint();
+}
+
+void ChordGrid::keyUp (int idx)
+{
+    if (idx < 0 || idx > 35 || ! kb[idx]) return;
+    kb[idx] = false;
+    state.noteOff (1, noteFor (idx), 0.0f);
+    repaint();
+}
+
 void ChordGrid::releaseCell()
 {
     if (pressed >= 0) { state.noteOff (1, noteFor (pressed), 0.0f); pressed = -1; repaint(); }
@@ -44,7 +60,7 @@ void ChordGrid::paint (Graphics& g)
         for (int col = 0; col < 12; ++col)
         {
             auto cell = Rectangle<float> (r.getX() + col * cw, r.getY() + row * ch, cw, ch).reduced (3.0f);
-            const bool on = (row * 12 + col) == pressed;
+            const bool on = (row * 12 + col) == pressed || kb[row * 12 + col];
             g.setColour (on ? kRow[row].brighter (0.5f) : kRow[row].withAlpha (0.78f));
             g.fillRoundedRectangle (cell, 7.0f);
             g.setColour (Colours::black.withAlpha (0.35f));
@@ -151,6 +167,91 @@ void OmniChordEditor::Knob::place (Rectangle<int> r)
     slider.setBounds (r);
 }
 
+// ---------------------------------------------------------------- Clavier
+
+// Rangée 1 = accords majeurs, rangée 2 = mineurs, rangée 3 = septièmes (AZERTY, par ordre de colonnes).
+// 0 = pas de touche. Les touches de ponctuation sont "au mieux" selon la disposition du clavier.
+static const juce_wchar kChordKeys[3][12] = {
+    { 'A', 'Z', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '^', '$' },
+    { 'Q', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'M', 0x00F9, '*' },
+    { 'W', 'X', 'C', 'V', 'B', 'N', ',', ';', ':', '!', 0, 0 }
+};
+
+// Pavé numérique : 12 touches de la strumplate + 0 (Auto Arp) et / (Hold)
+static const int kNumStrum[12] = {
+    KeyPress::numberPad1, KeyPress::numberPad2, KeyPress::numberPad3,
+    KeyPress::numberPad4, KeyPress::numberPad5, KeyPress::numberPad6,
+    KeyPress::numberPad7, KeyPress::numberPad8, KeyPress::numberPad9,
+    KeyPress::numberPadAdd, KeyPress::numberPadSubtract, KeyPress::numberPadMultiply
+};
+
+void OmniChordEditor::togglePar (const char* id)
+{
+    if (auto* p = proc.apvts.getParameter (id))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->getValue() > 0.5f ? 0.0f : 1.0f);
+        p->endChangeGesture();
+    }
+}
+
+bool OmniChordEditor::keyPressed (const KeyPress& k)
+{
+    const int code = k.getKeyCode();
+    const int up = (int) CharacterFunctions::toUpperCase ((juce_wchar) code);
+    for (auto& row : kChordKeys)
+        for (auto ch : row)
+            if (ch != 0 && (int) CharacterFunctions::toUpperCase (ch) == up) return true;
+    for (int c : kNumStrum) if (c == code) return true;
+    return code == KeyPress::numberPad0 || code == KeyPress::numberPadDivide;
+}
+
+bool OmniChordEditor::keyStateChanged (bool)
+{
+    bool handled = false;
+
+    for (int r = 0; r < 3; ++r)
+        for (int col = 0; col < 12; ++col)
+        {
+            const auto ch = kChordKeys[r][col];
+            if (ch == 0) continue;
+            const int idx = r * 12 + col;
+            const bool down = KeyPress::isKeyCurrentlyDown ((int) ch);
+            if (down != kbChord[idx])
+            {
+                kbChord[idx] = down;
+                if (down) grid.keyDown (idx); else grid.keyUp (idx);
+                handled = true;
+            }
+        }
+
+    for (int k = 0; k < 12; ++k)
+    {
+        const bool down = KeyPress::isKeyCurrentlyDown (kNumStrum[k]);
+        if (down != kbNum[k])
+        {
+            kbNum[k] = down;
+            if (down) plate.trigger (k);
+            handled = true;
+        }
+    }
+
+    const bool d0 = KeyPress::isKeyCurrentlyDown (KeyPress::numberPad0);
+    if (d0 != kbNum[12]) { kbNum[12] = d0; if (d0) togglePar ("autoArp"); handled = true; }
+    const bool dd = KeyPress::isKeyCurrentlyDown (KeyPress::numberPadDivide);
+    if (dd != kbNum[13]) { kbNum[13] = dd; if (dd) togglePar ("hold"); handled = true; }
+
+    return handled;
+}
+
+void OmniChordEditor::releaseAllKeys()
+{
+    for (int i = 0; i < 36; ++i) if (kbChord[i]) { kbChord[i] = false; grid.keyUp (i); }
+    for (auto& b : kbNum) b = false;
+}
+
+void OmniChordEditor::focusLost (FocusChangeType) { releaseAllKeys(); }
+
 // ---------------------------------------------------------------- Editor
 
 OmniChordEditor::OmniChordEditor (OmniChordProcessor& p)
@@ -217,11 +318,12 @@ OmniChordEditor::OmniChordEditor (OmniChordProcessor& p)
     addAndMakeVisible (folderBtn);
     addAndMakeVisible (status);
 
+    setWantsKeyboardFocus (true);
     setSize (800, 620);
     startTimerHz (10);
 }
 
-OmniChordEditor::~OmniChordEditor() { stopTimer(); }
+OmniChordEditor::~OmniChordEditor() { stopTimer(); releaseAllKeys(); }
 
 void OmniChordEditor::timerCallback()
 {
@@ -248,7 +350,7 @@ void OmniChordEditor::paint (Graphics& g)
     g.drawText ("OmniChord FL", 16, 6, 300, 36, Justification::centredLeft);
     g.setColour (Colours::white.withAlpha (0.55f));
     g.setFont (13.0f);
-    g.drawText ("Outputs: Mix / Chords / Arp  -  MIDI: C2-B4 chords, C5-B5 strum keys",
+    g.drawText ("Click here, then play: A-P / Q-M / W-! = chords, numpad = arp",
                 300, 6, 484, 36, Justification::centredRight);
 
     g.setColour (kPanel);
