@@ -46,3 +46,6 @@ Copiez ce dossier dans `C:\Program Files\Common Files\VST3`, puis dans FL Studio
 Sans Visual Studio : poussez le dossier sur un dépôt GitHub, le workflow `.github/workflows/build.yml` compile le VST3 Windows et le propose en téléchargement (onglet Actions > Artifacts).
 
 Une cible *Standalone* est aussi générée pour tester hors de FL.
+
+## Téléchargement
+Voir l'onglet *Releases* du dépôt : `OmniChordFL-Windows.zip` et `OmniChordFL-macOS.pkg` (Mac Apple Silicon et Intel).
