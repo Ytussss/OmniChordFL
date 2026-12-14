@@ -185,6 +185,16 @@ static const int kNumStrum[12] = {
     KeyPress::numberPadAdd, KeyPress::numberPadSubtract, KeyPress::numberPadMultiply
 };
 
+// Rangée de chiffres au-dessus des lettres (1 2 3 4 5 6 7 8 9 0 ) =) -> 12 touches de la strumplate.
+// Identifie les touches par leur position physique : fonctionne en AZERTY (& é " ' ( - è _ ç à ) =) comme en QWERTY.
+static bool topRowDown (int k)
+{
+    static const juce_wchar c[12] = { '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', ')', '=' };
+    if (k == 10) // ')' : en QWERTY c'est Maj+0, on l'ignore s'il se confond avec la touche 0
+        return KeyPress::isKeyCurrentlyDown ((int) ')') && ! KeyPress::isKeyCurrentlyDown ((int) '0');
+    return KeyPress::isKeyCurrentlyDown ((int) c[k]);
+}
+
 void OmniChordEditor::togglePar (const char* id)
 {
     if (auto* p = proc.apvts.getParameter (id))
@@ -203,11 +213,21 @@ bool OmniChordEditor::keyPressed (const KeyPress& k)
         for (auto ch : row)
             if (ch != 0 && (int) CharacterFunctions::toUpperCase (ch) == up) return true;
     for (int c : kNumStrum) if (c == code) return true;
+    for (int i = 0; i < 12; ++i) if (topRowDown (i)) return true;
     return code == KeyPress::numberPad0 || code == KeyPress::numberPadDivide;
 }
 
 bool OmniChordEditor::keyStateChanged (bool)
 {
+    return pollKeys();
+}
+
+bool OmniChordEditor::pollKeys()
+{
+    // Pas de raccourcis de l'hôte détournés (Ctrl / Alt enfoncés)
+    const auto mods = ModifierKeys::getCurrentModifiersRealtime();
+    if (mods.isCtrlDown() || mods.isAltDown() || mods.isCommandDown()) { releaseAllKeys(); return false; }
+
     bool handled = false;
 
     for (int r = 0; r < 3; ++r)
@@ -236,18 +256,36 @@ bool OmniChordEditor::keyStateChanged (bool)
         }
     }
 
+    for (int k = 0; k < 12; ++k)
+    {
+        const bool down = topRowDown (k);
+        if (down != kbTop[k])
+        {
+            kbTop[k] = down;
+            if (down) plate.trigger (k);
+            handled = true;
+        }
+    }
+
     const bool d0 = KeyPress::isKeyCurrentlyDown (KeyPress::numberPad0);
     if (d0 != kbNum[12]) { kbNum[12] = d0; if (d0) togglePar ("autoArp"); handled = true; }
     const bool dd = KeyPress::isKeyCurrentlyDown (KeyPress::numberPadDivide);
     if (dd != kbNum[13]) { kbNum[13] = dd; if (dd) togglePar ("hold"); handled = true; }
-
     return handled;
+}
+
+// Prend le focus clavier dès que la souris survole le plugin : plus besoin de cliquer dans une zone précise.
+void OmniChordEditor::grabFocusIfNeeded()
+{
+    if (isShowing() && ! hasKeyboardFocus (true))
+        grabKeyboardFocus();
 }
 
 void OmniChordEditor::releaseAllKeys()
 {
     for (int i = 0; i < 36; ++i) if (kbChord[i]) { kbChord[i] = false; grid.keyUp (i); }
     for (auto& b : kbNum) b = false;
+    for (auto& b : kbTop) b = false;
 }
 
 void OmniChordEditor::focusLost (FocusChangeType) { releaseAllKeys(); }
@@ -297,7 +335,7 @@ OmniChordEditor::OmniChordEditor (OmniChordProcessor& p)
     recBtn.onClick = [this]
     {
         if (proc.isRecording()) proc.stopRecording(); else proc.startRecording();
-        timerCallback();
+        updateRecordUi();
     };
     folderBtn.onClick = [this]
     {
@@ -318,14 +356,34 @@ OmniChordEditor::OmniChordEditor (OmniChordProcessor& p)
     addAndMakeVisible (folderBtn);
     addAndMakeVisible (status);
 
+    // Les enfants ne volent jamais le focus clavier : l'éditeur le garde pour jouer au clavier.
+    for (auto* c : getChildren()) { c->setWantsKeyboardFocus (false); c->setMouseClickGrabsKeyboardFocus (false); }
+    addMouseListener (this, true);
     setWantsKeyboardFocus (true);
+    setMouseClickGrabsKeyboardFocus (true);
     setSize (800, 620);
-    startTimerHz (10);
+    startTimerHz (60);
+    MessageManager::callAsync ([safe = Component::SafePointer<OmniChordEditor> (this)] { if (safe != nullptr) safe->grabFocusIfNeeded(); });
 }
 
 OmniChordEditor::~OmniChordEditor() { stopTimer(); releaseAllKeys(); }
 
 void OmniChordEditor::timerCallback()
+{
+    // Lecture du clavier à 60 Hz tant que le plugin est survolé ou actif :
+    // fonctionne même si l'hôte ne transmet pas les événements clavier.
+    if (isMouseOver (true) || hasKeyboardFocus (true))
+    {
+        grabFocusIfNeeded();
+        pollKeys();
+    }
+    else
+        releaseAllKeys();
+
+    if (++tick % 6 == 0) updateRecordUi();
+}
+
+void OmniChordEditor::updateRecordUi()
 {
     if (proc.isRecording())
     {
@@ -350,7 +408,7 @@ void OmniChordEditor::paint (Graphics& g)
     g.drawText ("OmniChord FL", 16, 6, 300, 36, Justification::centredLeft);
     g.setColour (Colours::white.withAlpha (0.55f));
     g.setFont (13.0f);
-    g.drawText ("Click here, then play: A-P / Q-M / W-! = chords, numpad = arp",
+    g.drawText ("Chords: A-P / Q-M / W-! | Arp: row 1-0 or numpad | MIDI: C3-B5 chords, C6+ arp",
                 300, 6, 484, 36, Justification::centredRight);
 
     g.setColour (kPanel);

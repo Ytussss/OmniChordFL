@@ -169,13 +169,14 @@ void OmniChordProcessor::handleMidi (const MidiMessage& m)
     {
         const int n = m.getNoteNumber();
         const float vel = jlimit (0.2f, 1.0f, m.getFloatVelocity());
-        if (n >= omni::kChordLow && n <= omni::kChordHigh)
+        if (n >= omni::kChordFoldLow && n <= omni::kChordHigh)
         {
+            const int quality = n < omni::kChordLow ? 0 : (n - omni::kChordLow) / 12;
             chordNote = n; chordKeyDown = true;
-            startChord ((n - omni::kChordLow) / 12, n % 12, vel);
+            startChord (quality, n % 12, vel);
         }
-        else if (n >= omni::kStrumLow && n < omni::kStrumLow + omni::kNumStrumKeys)
-            strum (n - omni::kStrumLow, vel);
+        else if (n >= omni::kStrumLow && n <= omni::kStrumHigh)
+            strum ((n - omni::kStrumLow) % omni::kNumStrumKeys, vel);
     }
     else if (m.isNoteOff())
     {

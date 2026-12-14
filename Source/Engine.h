@@ -13,9 +13,11 @@ constexpr double kTwoPi = 2.0 * kPi;
 // Zones MIDI (canal 1) :
 //   36-47 accords majeurs, 48-59 mineurs, 60-71 septièmes (racine = note % 12, C = 0)
 //   72-83 touches de la "strumplate" (12 touches)
+constexpr int kChordFoldLow = 24;   // 24-35 : accords majeurs aussi (octave en dessous)
 constexpr int kChordLow     = 36;
 constexpr int kChordHigh    = 71;
 constexpr int kStrumLow     = 72;
+constexpr int kStrumHigh    = 95;   // 72-95 : strumplate, repliée sur 12 touches
 constexpr int kNumStrumKeys = 12;
 
 // Colonnes de l'Omnichord : cycle des quintes.

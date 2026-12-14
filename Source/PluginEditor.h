@@ -64,10 +64,19 @@ public:
     bool keyPressed (const juce::KeyPress&) override;
     bool keyStateChanged (bool isKeyDown) override;
     void focusLost (FocusChangeType) override;
+    void mouseEnter (const juce::MouseEvent&) override { grabFocusIfNeeded(); }
+    void mouseMove (const juce::MouseEvent&) override { grabFocusIfNeeded(); }
+    void mouseDown (const juce::MouseEvent&) override { grabFocusIfNeeded(); }
+    void parentHierarchyChanged() override { grabFocusIfNeeded(); }
 
 private:
     void timerCallback() override;
     void releaseAllKeys();
+    bool pollKeys();
+    void grabFocusIfNeeded();
+    void updateRecordUi();
+    int tick = 0;
+    bool kbTop[12] {};
     void togglePar (const char* id);
 
     bool kbChord[36] {};

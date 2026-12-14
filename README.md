@@ -8,13 +8,22 @@ Instrument VST3 inspiré de l'Omnichord, pour FL Studio (Windows).
 - **AUTO ARP** : joue l'arpège tout seul tant qu'un accord est tenu (rate 1/4 à 1/32, patterns Up / Down / Up-Down / Random, synchronisé au tempo de FL).
 - **HOLD** : l'accord continue après avoir relâché le bouton.
 
-## Jouer depuis le piano roll (canal MIDI 1)
-| Notes | Rôle |
-|---|---|
-| C2-B2 (36-47) | accords majeurs, racine = nom de la note |
-| C3-B3 (48-59) | accords mineurs |
-| C4-B4 (60-71) | accords de septième |
-| C5-B5 (72-83) | 12 touches de la strumplate |
+## Jouer depuis le piano roll (n'importe quel canal MIDI)
+Noms de notes au format FL Studio (C5 = do central = MIDI 60).
+
+| Notes FL | MIDI | Rôle |
+|---|---|---|
+| C2-B2 | 24-35 | accords majeurs (même racine que l'octave au-dessus) |
+| C3-B3 | 36-47 | accords majeurs, racine = nom de la note |
+| C4-B4 | 48-59 | accords mineurs |
+| C5-B5 | 60-71 | accords de septième |
+| C6-B7 | 72-95 | 12 touches de la strumplate (repliées par octave) : notes de l'arpège |
+
+## Clavier de l'ordinateur
+Le plugin prend le focus clavier dès que la souris le survole (plus besoin de cliquer dans une zone).
+- Accords : `A Z E R T Y U I O P ^ $` (majeurs), `Q S D F G H J K L M ù *` (mineurs), `W X C V B N , ; : !` (7e).
+- Arpège : rangée de chiffres au-dessus des lettres (`& é " ' ( - è _ ç à ) =` en AZERTY) **ou** pavé numérique.
+- Pavé numérique `0` = Auto Arp, `/` = Hold.
 
 ## Sorties séparées (accords / arpège)
 Le plugin a 3 sorties stéréo : **Mix**, **Chords**, **Arp**.
