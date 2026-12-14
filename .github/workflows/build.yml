@@ -1,0 +1,60 @@
+name: Build VST3 (Windows + macOS)
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+      - name: Build
+        run: cmake --build build --config Release --target OmniChordFL_VST3 --parallel
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path "build/OmniChordFL_artefacts/Release/VST3/OmniChord FL.vst3" -DestinationPath OmniChordFL-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniChordFL-Windows
+          path: OmniChordFL-Windows.zip
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Build
+        run: cmake --build build --config Release --target OmniChordFL_VST3 --parallel
+      - name: Make .pkg installer
+        run: |
+          mkdir -p pkgroot/Library/Audio/Plug-Ins/VST3
+          cp -R "build/OmniChordFL_artefacts/Release/VST3/OmniChord FL.vst3" pkgroot/Library/Audio/Plug-Ins/VST3/
+          codesign --force --deep -s - "pkgroot/Library/Audio/Plug-Ins/VST3/OmniChord FL.vst3"
+          pkgbuild --root pkgroot --identifier com.omnichordfl.vst3 --version 0.1.0 --install-location / OmniChordFL-macOS.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniChordFL-macOS
+          path: OmniChordFL-macOS.pkg
+
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: OmniChord FL build ${{ github.run_number }}
+          files: |
+            dist/OmniChordFL-Windows.zip
+            dist/OmniChordFL-macOS.pkg
