@@ -29,7 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+        run: |
+          cmake --version
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 > cfg.log 2>&1 || { echo "::error::$(tail -n 25 cfg.log | tr '\n' '|')"; exit 1; }
       - name: Build
         run: cmake --build build --config Release --target OmniChordFL_VST3 --parallel
       - name: Make .pkg installer
@@ -45,12 +47,14 @@ jobs:
 
   release:
     needs: [windows, macos]
+    if: ${{ always() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+        continue-on-error: true
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
